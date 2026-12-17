@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bouquet de Roses — Pixel Art</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #FAF9F6;
+            color: #2C2A29;
+            font-family: 'Silkscreen', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 24px;
+            padding: 24px 16px;
+            cursor: pointer;
+        }
+
+        /* Calque plein écran pour les cœurs pixelisés */
+        #hearts-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 10;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        /* Message au-dessus du bouquet */
+        .dedication {
+            position: relative;
+            z-index: 5;
+            font-size: clamp(14px, 3.6vw, 20px);
+            font-weight: 400;
+            color: #2C2A29;
+            text-align: center;
+            letter-spacing: 0.02em;
+            line-height: 1.45;
+            padding: 0 12px;
+        }
+        .turquoise {
+          color: #40E0D0;   /* la turquoise standard */
+        }
+
+        /* Scène centrale du bouquet */
+        .stage {
+            position: relative;
+            z-index: 5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+        }
+
+        #bouquet-canvas {
+            display: block;
+            width: min(74vw, 310px);
+            max-height: 58vh;
+            height: auto;
+            aspect-ratio: 29 / 35;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        /* Bouton minimaliste de style pixel */
+        .replay-btn {
+            position: relative;
+            z-index: 20;
+            font-family: 'Silkscreen', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 13px;
+            color: #2C2A29;
+            background-color: #FAF9F6;
+            border: 2px solid #2C2A29;
+            border-radius: 4px;
+            padding: 10px 22px;
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            box-shadow: 3px 3px 0px #2C2A29;
+            transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+        }
+
+        .replay-btn:hover {
+            background-color: #F1EFE9;
+        }
+
+        .replay-btn:active {
+            transform: translate(2px, 2px);
+            box-shadow: 1px 1px 0px #2C2A29;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Calque plein écran pour les cœurs pixelisés -->
+    <canvas id="hearts-canvas" aria-hidden="true"></canvas>
+
+    <!-- Texte au-dessus du bouquet -->
+    <p class="dedication">un bouquet pour toi mon <span style="color: turquoise;">amour</span></p>
+
+    <!-- Canvas du bouquet en pixel art -->
+    <main class="stage" aria-label="Bouquet de roses en pixel art">
+        <canvas id="bouquet-canvas"></canvas>
+    </main>
+
+    <!-- Bouton discret pour rejouer l'animation -->
+    <button id="replay-btn" class="replay-btn" type="button">Rejouer</button>
+
+    <script>
+        (function () {
+            'use strict';
+
+            /* =================================================================
+               1. PALETTE & MATRICE DU BOUQUET PIXEL ART (25 x 31 PIXELS)
+               ================================================================= */
+            const PALETTE = {
+                'K': '#000000', // Contour noir
+                'R': '#E52521', // Rouge vif (roses rouges & ruban)
+                'D': '#9E2A2B', // Rouge sombre (ombres roses & ruban)
+                'Y': '#FFB000', // Jaune doré (roses jaunes)
+                'O': '#FF8400', // Orange chaud (ombres roses jaunes)
+                'G': '#009900', // Vert vif (feuilles & tiges)
+                'F': '#1B5E20'  // Vert foncé (ombres feuillage & tiges)
+            };
+
+            const RAW_SPRITE = [
+                '.............KKKK........',
+                '......KKK...KRRRRK.......',
+                '..K..KYYYK.KRRDRRDK......',
+                '.KGKKKOYOK.KRDRDRDK..KKK.',
+                '.KGK.KOOOK.KRDRRDRK.KGGGK',
+                '..KGK.KOOOKKRRDDRRK.KGFK.',
+                '...KFK.KKOKKRRRRRRKKFFK..',
+                'KKKKFK..KGYK.KKKK.KFFK...',
+                'KGGKFK.KYYYK.KGFK.KFFKKKK',
+                '.KGKFK.KYYYYKKGFKKRRRKGFK',
+                '..KGK.KYYOYYYKFKRRDRRRKFK',
+                '...KK.KYOYOYYK.KRDRDRRK..',
+                '.KKKK.KYYOYYYK.KRDRRDRK..',
+                'KGGGK.KYYOYYYK.KRRDDRRK.K',
+                '.KGGKK.KYYYYK..KRRRRRRKKG',
+                '..KGGGK.KKKK..KRRRRRRKGGK',
+                '...KGGFK.KGFKKKRRRRRKGGK.',
+                '....KGGFK.KGK.K.KKKKGGK..',
+                '.....KGFKKGFK.KGFKKGGK...',
+                '......KK.KGFKKGFK.KKK....',
+                '.........KGFKGFK.........',
+                '........KRRKKRRK.........',
+                '........KRDKKDRK.........',
+                '........KRKDDKRK.........',
+                '........KRRDDRRK.........',
+                '.........KKDDKK..........',
+                '........KDRRDRK..........',
+                '.......KRRKGFKRRK........',
+                '.......KKKKGGKKKK........',
+                '..........KGFK...........',
+                '...........KK............'
+            ];
+
+            const GRID_W = 25;
+            const GRID_H = RAW_SPRITE.length;
+            const SPRITE = RAW_SPRITE.map((row) => row.padEnd(GRID_W, '.').slice(0, GRID_W));
+
+            // Marge virtuelle autour du bouquet pour le flottement
+            const PAD_X = 2;
+            const PAD_Y = 2;
+            const VIRTUAL_W = GRID_W + PAD_X * 2; // 29
+            const VIRTUAL_H = GRID_H + PAD_Y * 2; // 35
+            const PIXEL_SCALE = 12;
+
+            /* =================================================================
+               2. RÉFÉRENCES DOM & INITIALISATION DES CANVAS
+               ================================================================= */
+            const bouquetCanvas = document.getElementById('bouquet-canvas');
+            const heartsCanvas = document.getElementById('hearts-canvas');
+            const replayBtn = document.getElementById('replay-btn');
+
+            if (!bouquetCanvas || !heartsCanvas || !replayBtn) {
+                return;
+            }
+
+            const ctx = bouquetCanvas.getContext('2d');
+            const hCtx = heartsCanvas.getContext('2d');
+
+            if (!ctx || !hCtx) {
+                return;
+            }
+
+            bouquetCanvas.width = VIRTUAL_W * PIXEL_SCALE;
+            bouquetCanvas.height = VIRTUAL_H * PIXEL_SCALE;
+            ctx.imageSmoothingEnabled = false;
+
+            function resizeHeartsCanvas() {
+                const w = Math.max(1, window.innerWidth);
+                const h = Math.max(1, window.innerHeight);
+                heartsCanvas.width = w;
+                heartsCanvas.height = h;
+                hCtx.imageSmoothingEnabled = false;
+            }
+
+            resizeHeartsCanvas();
+            window.addEventListener('resize', resizeHeartsCanvas);
+
+            /* =================================================================
+               3. CONSTRUCTION DE LA SÉQUENCE D'ANIMATION EN 3 ÉTAPES
+               ================================================================= */
+            const outlinePixels = [];
+            const foliageAndBowPixels = [];
+            const petalPixels = [];
+
+            // Centres approximatifs des 4 roses pour l'éclosion du cœur vers l'extérieur
+            const ROSE_CENTERS = [
+                { x: 7, y: 3 },   // Rose jaune haut-gauche
+                { x: 15, y: 3 },  // Rose rouge haut-droite
+                { x: 9, y: 11 },  // Grande rose jaune milieu-gauche
+                { x: 18, y: 12 }  // Grande rose rouge milieu-droite
+            ];
+
+            function distanceToNearestRose(x, y) {
+                let minDist = Infinity;
+                for (let i = 0; i < ROSE_CENTERS.length; i++) {
+                    const dx = x - ROSE_CENTERS[i].x;
+                    const dy = y - ROSE_CENTERS[i].y;
+                    const d = Math.hypot(dx, dy);
+                    if (d < minDist) {
+                        minDist = d;
+                    }
+                }
+                return minDist;
+            }
+
+            for (let y = 0; y < GRID_H; y++) {
+                const row = SPRITE[y];
+                for (let x = 0; x < GRID_W; x++) {
+                    const ch = row[x];
+                    const color = PALETTE[ch];
+                    if (!color) continue;
+
+                    const pixel = { x: x + PAD_X, y: y + PAD_Y, color: color };
+
+                    if (ch === 'K') {
+                        outlinePixels.push(pixel);
+                    } else if (ch === 'G' || ch === 'F' || y >= 21) {
+                        // Feuilles, tiges et ruban rouge en bas
+                        foliageAndBowPixels.push(pixel);
+                    } else {
+                        // Pétales des roses (Y, O, R, D sur la partie haute/milieu)
+                        pixel.bloomDist = distanceToNearestRose(x, y);
+                        petalPixels.push(pixel);
+                    }
+                }
+            }
+
+            // Tri pour un rendu fluide :
+            // Étape 1 : contours du bas vers le haut
+            outlinePixels.sort((a, b) => (b.y - a.y) || (a.x - b.x));
+            // Étape 2 : feuillage et ruban du bas vers le haut
+            foliageAndBowPixels.sort((a, b) => (b.y - a.y) || (a.x - b.x));
+            // Étape 3 : éclosion des pétales du centre de chaque rose vers l'extérieur
+            petalPixels.sort((a, b) => a.bloomDist - b.bloomDist);
+
+            const drawSequence = [
+                ...outlinePixels,
+                ...foliageAndBowPixels,
+                ...petalPixels
+            ];
+
+            const TOTAL_PIXELS = drawSequence.length;
+            const STAGE_1_END = outlinePixels.length;
+            const STAGE_2_END = STAGE_1_END + foliageAndBowPixels.length;
+
+            /* =================================================================
+               4. CŒURS PIXELISÉS AU CLIC PARTOUT SUR L'ÉCRAN (SANS ÉTINCELLES)
+               ================================================================= */
+            const HEART_GRID = [
+                '.RR.RR.',
+                'RHHRRRR',
+                'RRRRRRR',
+                '.RRRRR.',
+                '..RRR..',
+                '...R...'
+            ];
+
+            const HEART_PALETTE = {
+                'R': '#E52521',
+                'H': '#FF7A7A'
+            };
+
+            const hearts = [];
+
+            function spawnHeart(clientX, clientY) {
+                hearts.push({
+                    x: clientX,
+                    y: clientY,
+                    baseX: clientX,
+                    vy: -1.1,
+                    phase: Math.random() * Math.PI * 2,
+                    swayAmp: 6,
+                    age: 0,
+                    maxAge: 68,
+                    pixelSize: 4
+                });
+            }
+
+            function updateAndDrawHearts() {
+                hCtx.clearRect(0, 0, heartsCanvas.width, heartsCanvas.height);
+
+                for (let i = hearts.length - 1; i >= 0; i--) {
+                    const h = hearts[i];
+                    h.age += 1;
+                    h.y += h.vy;
+                    h.x = h.baseX + Math.sin(h.age * 0.08 + h.phase) * h.swayAmp;
+
+                    if (h.age >= h.maxAge) {
+                        hearts.splice(i, 1);
+                        continue;
+                    }
+
+                    const progress = h.age / h.maxAge;
+                    const alpha = progress < 0.7 ? 1 : Math.max(0, 1 - (progress - 0.7) / 0.3);
+
+                    hCtx.save();
+                    hCtx.globalAlpha = alpha;
+
+                    const cell = h.pixelSize;
+                    const startX = Math.round(h.x - (7 * cell) / 2);
+                    const startY = Math.round(h.y - (6 * cell) / 2);
+
+                    for (let r = 0; r < HEART_GRID.length; r++) {
+                        const rowStr = HEART_GRID[r];
+                        for (let c = 0; c < rowStr.length; c++) {
+                            const color = HEART_PALETTE[rowStr[c]];
+                            if (color) {
+                                hCtx.fillStyle = color;
+                                hCtx.fillRect(
+                                    startX + c * cell,
+                                    startY + r * cell,
+                                    cell,
+                                    cell
+                                );
+                            }
+                        }
+                    }
+
+                    hCtx.restore();
+                }
+            }
+
+            /* =================================================================
+               5. BOUCLE D'ANIMATION PRINCIPALE
+               ================================================================= */
+            let revealedCount = 0;
+            let floatTick = 0;
+            let rafId = null;
+
+            function drawBouquet() {
+                ctx.clearRect(0, 0, bouquetCanvas.width, bouquetCanvas.height);
+
+                // Avancement progressif par étape
+                if (revealedCount < TOTAL_PIXELS) {
+                    let speed = 6;
+                    if (revealedCount < STAGE_1_END) {
+                        speed = 7; // Étape 1 : contours noirs
+                    } else if (revealedCount < STAGE_2_END) {
+                        speed = 5; // Étape 2 : feuillage et ruban
+                    } else {
+                        speed = 4; // Étape 3 : éclosion des roses
+                    }
+                    revealedCount = Math.min(TOTAL_PIXELS, revealedCount + speed);
+                } else {
+                    floatTick += 1;
+                }
+
+                // Léger flottement pixelisé une fois le bouquet entièrement dessiné
+                const offsetY = revealedCount >= TOTAL_PIXELS
+                    ? Math.round(Math.sin(floatTick * 0.045))
+                    : 0;
+
+                for (let i = 0; i < revealedCount; i++) {
+                    const p = drawSequence[i];
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(
+                        p.x * PIXEL_SCALE,
+                        (p.y + offsetY) * PIXEL_SCALE,
+                        PIXEL_SCALE,
+                        PIXEL_SCALE
+                    );
+                }
+            }
+
+            function animate() {
+                drawBouquet();
+                updateAndDrawHearts();
+                rafId = window.requestAnimationFrame(animate);
+            }
+
+            function startBouquetAnimation() {
+                if (rafId !== null) {
+                    window.cancelAnimationFrame(rafId);
+                    rafId = null;
+                }
+                revealedCount = 0;
+                floatTick = 0;
+                rafId = window.requestAnimationFrame(animate);
+            }
+
+            /* =================================================================
+               6. ÉVÉNEMENTS
+               ================================================================= */
+            replayBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                startBouquetAnimation();
+            });
+
+            document.addEventListener('pointerdown', (e) => {
+                if (e.target && e.target.closest('#replay-btn')) {
+                    return;
+                }
+                spawnHeart(e.clientX, e.clientY);
+            });
+
+            // Démarrage automatique au chargement
+            startBouquetAnimation();
+        })();
+    </script>
+</body>
+</html>
